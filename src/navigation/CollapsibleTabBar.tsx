@@ -37,6 +37,12 @@ const COLLAPSE_DISTANCE = 30;
 const EXPAND_DISTANCE = 14;
 const TOP_EXPAND_OFFSET = 6;
 
+function boundedScrollOffset(event: NativeSyntheticEvent<NativeScrollEvent>): number {
+  const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
+  const maximumOffset = Math.max(0, contentSize.height - layoutMeasurement.height);
+  return Math.min(Math.max(0, contentOffset.y), maximumOffset);
+}
+
 type TabBarVisibilityContextValue = {
   minimized: boolean;
   collapse: () => void;
@@ -108,7 +114,7 @@ export function useCollapsibleTabBarScrollHandlers() {
     (event: NativeSyntheticEvent<NativeScrollEvent>) => {
       clearStopTimer();
       userScrollingRef.current = true;
-      lastOffsetRef.current = Math.max(0, event.nativeEvent.contentOffset.y);
+      lastOffsetRef.current = boundedScrollOffset(event);
       downDistanceRef.current = 0;
       upDistanceRef.current = 0;
     },
@@ -126,7 +132,10 @@ export function useCollapsibleTabBarScrollHandlers() {
         return;
       }
 
-      const offset = Math.max(0, event.nativeEvent.contentOffset.y);
+      // Clamp overscroll at both edges. Without this, the elastic rebound at
+      // the bottom looks like an intentional upward gesture and immediately
+      // expands the bar again.
+      const offset = boundedScrollOffset(event);
       const delta = offset - lastOffsetRef.current;
       lastOffsetRef.current = offset;
 
@@ -238,15 +247,11 @@ export function CollapsibleTabBar(props: BottomTabBarProps) {
     [props.navigation, props.state]
   );
 
-  const homeIndex = Math.max(
-    0,
-    props.state.routes.findIndex((route) => route.name === "index")
-  );
-  const homeRoute = props.state.routes[homeIndex];
-  const homeOptions = props.descriptors[homeRoute.key].options;
-  const homeLabel = typeof homeOptions.tabBarLabel === "string"
-    ? homeOptions.tabBarLabel
-    : homeOptions.title ?? homeRoute.name;
+  const activeRoute = props.state.routes[props.state.index];
+  const activeOptions = props.descriptors[activeRoute.key].options;
+  const activeLabel = typeof activeOptions.tabBarLabel === "string"
+    ? activeOptions.tabBarLabel
+    : activeOptions.title ?? activeRoute.name;
 
   return (
     <Animated.View
@@ -321,14 +326,11 @@ export function CollapsibleTabBar(props: BottomTabBarProps) {
         >
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={homeLabel}
-            onPress={() => {
-              expand();
-              pressRoute(homeIndex);
-            }}
+            accessibilityLabel={activeLabel}
+            onPress={expand}
             style={styles.compactButton}
           >
-            {homeOptions.tabBarIcon?.({ focused: true, color: colors.accent, size: 27 })}
+            {activeOptions.tabBarIcon?.({ focused: true, color: colors.accent, size: 27 })}
           </Pressable>
         </Animated.View>
       </Animated.View>
