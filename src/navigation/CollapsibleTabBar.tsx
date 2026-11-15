@@ -47,28 +47,46 @@ type TabBarVisibilityContextValue = {
   minimized: boolean;
   collapse: () => void;
   expand: () => void;
+  expandFromCompactButton: () => void;
+  unlockCollapseForGesture: () => void;
 };
 
 const TabBarVisibilityContext = createContext<TabBarVisibilityContextValue>({
   minimized: false,
   collapse: () => undefined,
-  expand: () => undefined
+  expand: () => undefined,
+  expandFromCompactButton: () => undefined,
+  unlockCollapseForGesture: () => undefined
 });
 
 export function CollapsibleTabBarProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const [minimized, setMinimized] = useState(false);
+  const manualExpansionLockRef = useRef(false);
 
-  const collapse = useCallback(() => setMinimized(true), []);
+  const collapse = useCallback(() => {
+    if (!manualExpansionLockRef.current) {
+      setMinimized(true);
+    }
+  }, []);
   const expand = useCallback(() => setMinimized(false), []);
+  const expandFromCompactButton = useCallback(() => {
+    manualExpansionLockRef.current = true;
+    setMinimized(false);
+  }, []);
+  const unlockCollapseForGesture = useCallback(() => {
+    manualExpansionLockRef.current = false;
+  }, []);
 
   useEffect(() => {
+    manualExpansionLockRef.current = false;
     expand();
   }, [expand, pathname]);
 
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (nextState) => {
       if (nextState === "active") {
+        manualExpansionLockRef.current = false;
         expand();
       }
     });
@@ -77,15 +95,21 @@ export function CollapsibleTabBarProvider({ children }: { children: ReactNode })
   }, [expand]);
 
   const value = useMemo(
-    () => ({ minimized, collapse, expand }),
-    [collapse, expand, minimized]
+    () => ({
+      minimized,
+      collapse,
+      expand,
+      expandFromCompactButton,
+      unlockCollapseForGesture
+    }),
+    [collapse, expand, expandFromCompactButton, minimized, unlockCollapseForGesture]
   );
 
   return <TabBarVisibilityContext.Provider value={value}>{children}</TabBarVisibilityContext.Provider>;
 }
 
 export function useCollapsibleTabBarScrollHandlers() {
-  const { collapse, expand } = useContext(TabBarVisibilityContext);
+  const { collapse, expand, unlockCollapseForGesture } = useContext(TabBarVisibilityContext);
   const userScrollingRef = useRef(false);
   const lastOffsetRef = useRef(0);
   const downDistanceRef = useRef(0);
@@ -113,12 +137,13 @@ export function useCollapsibleTabBarScrollHandlers() {
   const onScrollBeginDrag = useCallback(
     (event: NativeSyntheticEvent<NativeScrollEvent>) => {
       clearStopTimer();
+      unlockCollapseForGesture();
       userScrollingRef.current = true;
       lastOffsetRef.current = boundedScrollOffset(event);
       downDistanceRef.current = 0;
       upDistanceRef.current = 0;
     },
-    [clearStopTimer]
+    [clearStopTimer, unlockCollapseForGesture]
   );
 
   const onMomentumScrollBegin = useCallback(() => {
@@ -190,7 +215,7 @@ export function useCollapsibleTabBarScrollHandlers() {
 }
 
 export function CollapsibleTabBar(props: BottomTabBarProps) {
-  const { minimized, expand } = useContext(TabBarVisibilityContext);
+  const { minimized, expandFromCompactButton } = useContext(TabBarVisibilityContext);
   const { colors, resolvedTheme } = useAppTheme();
   const { width } = useWindowDimensions();
   const reduceMotion = useReducedMotion();
@@ -327,7 +352,7 @@ export function CollapsibleTabBar(props: BottomTabBarProps) {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={activeLabel}
-            onPress={expand}
+            onPress={expandFromCompactButton}
             style={styles.compactButton}
           >
             {activeOptions.tabBarIcon?.({ focused: true, color: colors.accent, size: 27 })}
