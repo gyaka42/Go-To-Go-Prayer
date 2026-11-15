@@ -1,24 +1,29 @@
 import { FontAwesome5, Ionicons } from "@expo/vector-icons";
 import { Tabs, usePathname } from "expo-router";
 import { useEffect, useState } from "react";
-import { AppState, Image, StyleSheet, View } from "react-native";
-import { BlurView } from "expo-blur";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { AppState, Image, StyleSheet } from "react-native";
 import { useAppTheme } from "@/theme/ThemeProvider";
 import { useI18n } from "@/i18n/I18nProvider";
 import { isRamadanDate } from "@/ramadan/calendar";
 import { getRamadanState } from "@/services/storage";
+import {
+  CollapsibleTabBar,
+  CollapsibleTabBarProvider
+} from "@/navigation/CollapsibleTabBar";
 
 export default function TabsLayout() {
-  const { colors, resolvedTheme } = useAppTheme();
+  return (
+    <CollapsibleTabBarProvider>
+      <TabsNavigator />
+    </CollapsibleTabBarProvider>
+  );
+}
+
+function TabsNavigator() {
+  const { colors } = useAppTheme();
   const { t } = useI18n();
   const pathname = usePathname();
-  const insets = useSafeAreaInsets();
   const [ramadanActive, setRamadanActive] = useState(false);
-  const tabBarBottom = Math.max(insets.bottom - 14, 0);
-  const isLight = resolvedTheme === "light";
-  const glassBorder = isLight ? "rgba(177, 201, 228, 0.8)" : "rgba(185, 213, 255, 0.24)";
-  const fallbackGlass = isLight ? "rgba(245, 250, 255, 0.62)" : "rgba(8, 26, 46, 0.42)";
   const showRamadanTab = ramadanActive;
 
   useEffect(() => {
@@ -45,33 +50,13 @@ export default function TabsLayout() {
 
   return (
     <Tabs
+      tabBar={(props) => <CollapsibleTabBar {...props} />}
       screenOptions={({ route }) => ({
         headerShown: false,
         tabBarActiveTintColor: colors.accent,
         tabBarInactiveTintColor: colors.textSecondary,
         tabBarStyle: {
-          position: "absolute",
-          left: 0,
-          right: 0,
-          marginHorizontal: 20,
-          bottom: tabBarBottom,
-          height: 74,
-          borderRadius: 26,
-          backgroundColor: "transparent",
-          borderTopWidth: 0,
-          borderColor: "transparent",
-          elevation: 0,
-          shadowColor: "#000000",
-          shadowOpacity: 0.28,
-          shadowRadius: 20,
-          shadowOffset: { width: 0, height: 8 },
-          paddingTop: 10,
-          paddingBottom: 8
-        },
-        tabBarItemStyle: {
-          marginHorizontal: 0,
-          marginTop: 4,
-          marginBottom: 1
+          height: 74
         },
         tabBarLabelStyle: {
           fontSize: showRamadanTab ? 10 : 11,
@@ -80,16 +65,6 @@ export default function TabsLayout() {
         sceneStyle: {
           backgroundColor: "transparent"
         },
-        tabBarBackground: () => (
-          <View style={[StyleSheet.absoluteFill, styles.glassWrap, { borderColor: glassBorder }]}>
-            <BlurView
-              style={StyleSheet.absoluteFill}
-              intensity={55}
-              tint={isLight ? "light" : "dark"}
-            />
-            <View style={[styles.glassOverlay, { backgroundColor: fallbackGlass }]} />
-          </View>
-        ),
         tabBarIcon: ({ color, size, focused }) => {
           let iconName: keyof typeof Ionicons.glyphMap = "home-outline";
           if (route.name === "qibla") {
@@ -164,14 +139,6 @@ export default function TabsLayout() {
 }
 
 const styles = StyleSheet.create({
-  glassWrap: {
-    borderRadius: 26,
-    overflow: "hidden",
-    borderWidth: 1
-  },
-  glassOverlay: {
-    ...StyleSheet.absoluteFill
-  },
   menuIcon: {
     tintColor: "#8EA4BF"
   }

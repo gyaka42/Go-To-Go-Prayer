@@ -39,6 +39,7 @@ import { PRAYER_NAMES, PrayerName, Settings, Timings } from "@/types/prayer";
 import { formatDateTime } from "@/utils/date";
 import { formatCountdown, getDateKey, getNextPrayer, getTomorrow, parsePrayerTimeForDate } from "@/utils/time";
 import { useAppTheme } from "@/theme/ThemeProvider";
+import { useCollapsibleTabBarScrollHandlers } from "@/navigation/CollapsibleTabBar";
 
 type LoadState = "idle" | "loading" | "ready" | "error";
 const SCHEDULE_ITEM_HEIGHT = 80;
@@ -68,6 +69,7 @@ export default function HomeScreen() {
   const { t, prayerName, language, localeTag } = useI18n();
   const { width } = useWindowDimensions();
   const tabBarHeight = useBottomTabBarHeight();
+  const tabBarScrollHandlers = useCollapsibleTabBarScrollHandlers();
   const enterTransition = useMotionTransition(easeEnterTransition);
   const stateTransition = useMotionTransition(easeStateTransition);
   const isCompact = width <= 390;
@@ -577,6 +579,7 @@ export default function HomeScreen() {
           </EaseView>
         ) : (
           <FlatList
+            {...tabBarScrollHandlers}
             ref={scheduleListRef}
             data={PRAYER_NAMES}
             keyExtractor={(item) => item}

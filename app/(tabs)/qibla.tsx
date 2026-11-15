@@ -39,6 +39,7 @@ import {
   saveCachedQibla
 } from "@/services/storage";
 import { useAppTheme } from "@/theme/ThemeProvider";
+import { useCollapsibleTabBarScrollHandlers } from "@/navigation/CollapsibleTabBar";
 
 type LoadState = "idle" | "loading" | "ready" | "error";
 
@@ -61,6 +62,7 @@ export default function QiblaScreen() {
   const { t } = useI18n();
   const isFocused = useIsFocused();
   const tabBarHeight = useBottomTabBarHeight();
+  const tabBarScrollHandlers = useCollapsibleTabBarScrollHandlers();
   const isLight = resolvedTheme === "light";
   const enterTransition = useMotionTransition(easeEnterTransition);
   const stateTransition = useMotionTransition(easeStateTransition);
@@ -374,7 +376,11 @@ export default function QiblaScreen() {
           </EaseView>
         ) : null}
 
-        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={[styles.scrollContent, { paddingBottom: tabBarHeight + 34 }]}>
+        <ScrollView
+          {...tabBarScrollHandlers}
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={[styles.scrollContent, { paddingBottom: tabBarHeight + 34 }]}
+        >
           {loadState === "loading" ? (
             <EaseView
               initialAnimate={easeInitialFade}

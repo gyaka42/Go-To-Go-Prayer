@@ -43,6 +43,7 @@ import {
 } from "@/services/storage";
 import { useAppTheme } from "@/theme/ThemeProvider";
 import { ThemeMode } from "@/theme/theme";
+import { useCollapsibleTabBarScrollHandlers } from "@/navigation/CollapsibleTabBar";
 import { PRAYER_NAMES, PrayerName, Settings } from "@/types/prayer";
 import { MosquesSettings, TravelMode } from "@/types/mosque";
 
@@ -90,6 +91,7 @@ type SaveInlineFeedback =
 export default function SettingsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const tabBarScrollHandlers = useCollapsibleTabBarScrollHandlers();
   const { colors, mode: themeMode, setMode: setThemeMode, resolvedTheme } = useAppTheme();
   const { t, prayerName, mode: languageMode, setMode: setLanguageMode, localeTag } = useI18n();
   const isLight = resolvedTheme === "light";
@@ -471,6 +473,7 @@ export default function SettingsScreen() {
         </EaseView>
 
         <ScrollView
+          {...tabBarScrollHandlers}
           showsVerticalScrollIndicator={false}
           contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 112 }]}
         >

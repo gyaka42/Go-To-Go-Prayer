@@ -35,6 +35,7 @@ import {
 } from "@/services/storage";
 import { getRamadanDashboardRows, loadRamadanTimingRows, RamadanTimingRow } from "@/ramadan/timings";
 import { useAppTheme } from "@/theme/ThemeProvider";
+import { useCollapsibleTabBarScrollHandlers } from "@/navigation/CollapsibleTabBar";
 
 type LoadState = "idle" | "loading" | "ready" | "error";
 function dateAtStart(date: Date): Date {
@@ -61,6 +62,7 @@ export function RamadanScreen({
   const { colors, resolvedTheme } = useAppTheme();
   const { t, localeTag } = useI18n();
   const isLight = resolvedTheme === "light";
+  const tabBarScrollHandlers = useCollapsibleTabBarScrollHandlers();
 
   const [state, setState] = useState<RamadanState | null>(null);
   const [rows, setRows] = useState<RamadanTimingRow[]>([]);
@@ -279,6 +281,7 @@ export function RamadanScreen({
         </View>
 
         <ScrollView
+          {...tabBarScrollHandlers}
           showsVerticalScrollIndicator={false}
           contentContainerStyle={[
             styles.scrollContent,

@@ -10,6 +10,7 @@ import { useI18n } from "@/i18n/I18nProvider";
 import { isRamadanDate } from "@/ramadan/calendar";
 import { ContentFavorite, getContentFavorites, getQazaState, getRamadanState, getRecentContent, getRecentContents, getZikrState } from "@/services/storage";
 import { useAppTheme } from "@/theme/ThemeProvider";
+import { useCollapsibleTabBarScrollHandlers } from "@/navigation/CollapsibleTabBar";
 import { useCallback, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 
@@ -46,6 +47,7 @@ export default function MenuScreen() {
   const { colors, resolvedTheme } = useAppTheme();
   const { t } = useI18n();
   const isLight = resolvedTheme === "light";
+  const tabBarScrollHandlers = useCollapsibleTabBarScrollHandlers();
   const enterTransition = useMotionTransition(easeEnterTransition);
   const pressTransition = useMotionTransition(easePressTransition);
   const [pressedCard, setPressedCard] = useState<string | null>(null);
@@ -265,6 +267,7 @@ export default function MenuScreen() {
           <Text style={[styles.title, { color: colors.textPrimary }]}>{t("menu.title")}</Text>
         </EaseView>
         <ScrollView
+          {...tabBarScrollHandlers}
           showsVerticalScrollIndicator={false}
           contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 112 }]}
         >
