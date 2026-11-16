@@ -214,7 +214,11 @@ export function useCollapsibleTabBarScrollHandlers() {
   );
 }
 
-export function CollapsibleTabBar(props: BottomTabBarProps) {
+type CollapsibleTabBarProps = BottomTabBarProps & {
+  hiddenRouteNames?: readonly string[];
+};
+
+export function CollapsibleTabBar(props: CollapsibleTabBarProps) {
   const { minimized, expandFromCompactButton } = useContext(TabBarVisibilityContext);
   const { colors, resolvedTheme } = useAppTheme();
   const { width } = useWindowDimensions();
@@ -225,6 +229,12 @@ export function CollapsibleTabBar(props: BottomTabBarProps) {
   const bottom = Math.max(props.insets.bottom - 14, 0);
   const glassBorder = isLight ? "rgba(177, 201, 228, 0.8)" : "rgba(185, 213, 255, 0.24)";
   const fallbackGlass = isLight ? "rgba(245, 250, 255, 0.72)" : "rgba(8, 26, 46, 0.54)";
+  const visibleRoutes = useMemo(() => {
+    const hiddenRouteNames = new Set(props.hiddenRouteNames ?? []);
+    return props.state.routes
+      .map((route, index) => ({ route, index }))
+      .filter(({ route }) => !hiddenRouteNames.has(route.name));
+  }, [props.hiddenRouteNames, props.state.routes]);
 
   useEffect(() => {
     progress.value = withTiming(minimized ? 1 : 0, {
@@ -304,7 +314,7 @@ export function CollapsibleTabBar(props: BottomTabBarProps) {
           pointerEvents={minimized ? "none" : "auto"}
           style={[styles.expandedContent, expandedContentStyle]}
         >
-          {props.state.routes.map((route, index) => {
+          {visibleRoutes.map(({ route, index }) => {
             const focused = props.state.index === index;
             const options = props.descriptors[route.key].options;
             const color = focused
@@ -334,7 +344,7 @@ export function CollapsibleTabBar(props: BottomTabBarProps) {
                     styles.tabLabel,
                     {
                       color,
-                      fontSize: props.state.routes.length >= 5 ? 10 : 11
+                      fontSize: visibleRoutes.length >= 5 ? 10 : 11
                     }
                   ]}
                 >

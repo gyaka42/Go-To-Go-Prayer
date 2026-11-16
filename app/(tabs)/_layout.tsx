@@ -50,7 +50,12 @@ function TabsNavigator() {
 
   return (
     <Tabs
-      tabBar={(props) => <CollapsibleTabBar {...props} />}
+      tabBar={(props) => (
+        <CollapsibleTabBar
+          {...props}
+          hiddenRouteNames={showRamadanTab ? undefined : ["ramadan"]}
+        />
+      )}
       screenOptions={({ route }) => ({
         headerShown: false,
         tabBarActiveTintColor: colors.accent,
