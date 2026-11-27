@@ -4,7 +4,7 @@
     "slug": "go-to-go-prayer",
     "scheme": "gotogoprayer",
     "icon": "./assets/images/Light/AppIcon~ios-marketing.png",
-    "version": "1.0.9",
+    "version": "1.0.10",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "plugins": [
@@ -24,7 +24,7 @@
         "light": "./assets/images/Light/AppIcon~ios-marketing.png",
         "dark": "./assets/images/Dark/AppIcon~ios-marketing.png"
       },
-      "buildNumber": "75",
+      "buildNumber": "76",
       "supportsTablet": true,
       "bundleIdentifier": "com.gogo22.gotogoprayer",
       "infoPlist": {
@@ -48,7 +48,7 @@
     },
     "android": {
       "package": "com.gogo22.gotogoprayer",
-      "versionCode": 12,
+      "versionCode": 13,
       "permissions": ["android.permission.SCHEDULE_EXACT_ALARM"]
     },
     "experiments": {
