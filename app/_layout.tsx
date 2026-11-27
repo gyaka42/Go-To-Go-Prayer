@@ -1,8 +1,11 @@
 import * as Notifications from "expo-notifications";
 import { StatusBar } from "expo-status-bar";
 import { Redirect, Stack, usePathname } from "expo-router";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
+import { AppState } from "react-native";
 import { playFullAdhan } from "@/services/adhanPlayer";
+import { refreshPrayerNotificationSchedule } from "@/services/notificationRefresh";
+import { registerPrayerNotificationRefreshTask } from "@/services/notificationRefreshTask";
 import { ThemeProvider } from "@/theme/ThemeProvider";
 import { useAppTheme } from "@/theme/ThemeProvider";
 import { I18nProvider } from "@/i18n/I18nProvider";
@@ -12,6 +15,7 @@ function RootNavigation() {
   const { resolvedTheme } = useAppTheme();
   const pathname = usePathname();
   const { onboardingSeen } = useOnboarding();
+  const appStateRef = useRef(AppState.currentState);
 
   useEffect(() => {
     const sub = Notifications.addNotificationResponseReceivedListener((response) => {
@@ -29,6 +33,39 @@ function RootNavigation() {
 
     return () => sub.remove();
   }, []);
+
+  useEffect(() => {
+    if (!onboardingSeen) {
+      return;
+    }
+
+    const refresh = () => {
+      void registerPrayerNotificationRefreshTask().catch((error) => {
+        if (__DEV__) {
+          console.warn("[notifications] background task registration failed", error);
+        }
+      });
+      void refreshPrayerNotificationSchedule({
+        reason: "app_active",
+        allowLocationRequest: true
+      }).catch((error) => {
+        if (__DEV__) {
+          console.warn("[notifications] foreground refresh failed", error);
+        }
+      });
+    };
+
+    refresh();
+    const subscription = AppState.addEventListener("change", (nextState) => {
+      const wasActive = appStateRef.current === "active";
+      appStateRef.current = nextState;
+      if (nextState === "active" && !wasActive) {
+        refresh();
+      }
+    });
+
+    return () => subscription.remove();
+  }, [onboardingSeen]);
 
   if (onboardingSeen === null) {
     return null;

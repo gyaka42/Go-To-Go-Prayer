@@ -11,8 +11,8 @@ import {
 } from "@/ramadan/calendar";
 import { getLocationName } from "@/services/location";
 import { getRamadanState, RamadanNotificationSettings, RamadanState } from "@/services/storage";
-import { getTodayTomorrowTimings } from "@/services/timingsCache";
-import { getDateKey, getTomorrow, parsePrayerTimeForDate } from "@/utils/time";
+import { getTimingsRange } from "@/services/timingsCache";
+import { parsePrayerTimeForDate } from "@/utils/time";
 import { PRAYER_NAMES, PrayerNotificationSetting, Settings, Timings } from "@/types/prayer";
 
 Notifications.setNotificationHandler({
@@ -60,6 +60,8 @@ type RamadanSeasonAnnouncement = "week_before" | "kadir_day_before";
 const ADHAN_SOUND_FILE = "adhan_short.wav";
 const ANDROID_VIBRATION_PATTERN = [0, 250, 180, 250];
 const RAMADAN_ANNOUNCEMENT_HOUR = 10;
+const MAX_LOCAL_NOTIFICATION_REQUESTS = Platform.OS === "ios" ? 60 : 120;
+const MAX_NOTIFICATION_PLANNING_DAYS = 14;
 
 export async function ensureAndroidPrayerNotificationChannel(params: {
   playSound: boolean;
@@ -538,10 +540,7 @@ async function replanAllOnce(params: {
     }
   }
 
-  await cancelAllScheduled();
-
   const today = new Date();
-  const tomorrow = getTomorrow(today);
   const stats = {
     scheduled: 0,
     atTime: 0,
@@ -550,15 +549,49 @@ async function replanAllOnce(params: {
     seasonal: 0
   };
 
-  const resolved = await getTodayTomorrowTimings({
-    today,
-    location: { lat: params.lat, lon: params.lon },
-    settings: params.settings,
-    forceRefresh: false,
-    rangeDays: 2
-  });
-  const todayTimings = resolved.today;
-  const tomorrowTimings = resolved.tomorrow;
+  const ramadanRange = getRamadanRange(today, ramadanState.dateCorrection);
+  const announcementDates = ramadanRange ? getRamadanSeasonAnnouncementDates(ramadanRange) : null;
+  const reservedSeasonalSlots = announcementDates
+    ? Object.values(announcementDates).filter((date) => date.getTime() > Date.now()).length
+    : 0;
+  const dailyPrayerCount = PRAYER_NAMES.reduce((count, prayer) => {
+    const setting = params.settings.prayerNotifications[prayer];
+    if (!setting?.enabled) {
+      return count;
+    }
+    return count + 1 + (setting.minutesBefore > 0 ? 1 : 0);
+  }, 0);
+  const planningBudget = Math.max(0, MAX_LOCAL_NOTIFICATION_REQUESTS - reservedSeasonalSlots);
+  let plannedRequestCount = 0;
+  let planningDays = 0;
+
+  for (let index = 0; index < MAX_NOTIFICATION_PLANNING_DAYS; index += 1) {
+    const date = addCalendarDays(today, index);
+    const isRamadanDay = Boolean(ramadanRange && getRamadanDayNumber(date, ramadanRange));
+    const ramadanReminderCount = isRamadanDay
+      ? Number(ramadanState.notifications.imsakEnabled) + Number(ramadanState.notifications.iftarEnabled)
+      : 0;
+    const dailyCount = dailyPrayerCount + ramadanReminderCount;
+
+    if (dailyCount > 0 && plannedRequestCount + dailyCount > planningBudget) {
+      break;
+    }
+
+    planningDays += 1;
+    plannedRequestCount += dailyCount;
+  }
+
+  const timingRows = plannedRequestCount > 0
+    ? await getTimingsRange({
+        startDate: today,
+        days: planningDays,
+        location: { lat: params.lat, lon: params.lon },
+        locationLabel:
+          params.settings.locationMode === "manual" ? params.settings.manualLocation?.label : undefined,
+        settings: params.settings
+      })
+    : [];
+
   let locationLabel =
     params.settings.locationMode === "manual"
       ? toNotificationLocationLabel(params.settings.manualLocation?.label)
@@ -572,9 +605,8 @@ async function replanAllOnce(params: {
     }
   }
 
-  if (todayTimings.dateKey !== getDateKey(today)) {
-    throw new Error("Today timings date mismatch.");
-  }
+  // Keep the existing schedule intact until every required day is available.
+  await cancelAllScheduled();
 
   const dedupeSet = new Set<string>();
   const scheduleWithStats = async (date: Date, timings: Timings) => {
@@ -628,10 +660,6 @@ async function replanAllOnce(params: {
       }
     }
   };
-  await scheduleWithStats(today, todayTimings);
-  await scheduleWithStats(tomorrow, tomorrowTimings);
-
-  const ramadanRange = getRamadanRange(today, ramadanState.dateCorrection);
   const scheduleRamadanForDate = async (date: Date, timings: Timings) => {
     if (!ramadanRange || !getRamadanDayNumber(date, ramadanRange)) {
       return;
@@ -667,11 +695,13 @@ async function replanAllOnce(params: {
       if (scheduled) stats.ramadan += 1;
     }
   };
-  await scheduleRamadanForDate(today, todayTimings);
-  await scheduleRamadanForDate(tomorrow, tomorrowTimings);
 
-  if (ramadanRange) {
-    const announcementDates = getRamadanSeasonAnnouncementDates(ramadanRange);
+  for (const row of timingRows) {
+    await scheduleWithStats(row.date, row.timings);
+    await scheduleRamadanForDate(row.date, row.timings);
+  }
+
+  if (announcementDates) {
     for (const event of ["week_before", "kadir_day_before"] as const) {
       const scheduled = await scheduleRamadanSeasonAnnouncement({
         triggerAt: announcementDates[event],
@@ -689,7 +719,7 @@ async function replanAllOnce(params: {
 
   if (__DEV__) {
     console.log(
-      `[notifications] replanned total=${stats.scheduled + stats.ramadan + stats.seasonal} at_time=${stats.atTime} offset=${stats.offset} ramadan=${stats.ramadan} seasonal=${stats.seasonal} provider=${params.settings.timingsProvider} method=${params.methodId}`
+      `[notifications] replanned days=${planningDays} total=${stats.scheduled + stats.ramadan + stats.seasonal} at_time=${stats.atTime} offset=${stats.offset} ramadan=${stats.ramadan} seasonal=${stats.seasonal} provider=${params.settings.timingsProvider} method=${params.methodId}`
     );
   }
 }

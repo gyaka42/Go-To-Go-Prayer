@@ -36,6 +36,12 @@ export interface MonthlyCacheSnapshot {
   missingDates: Date[];
 }
 
+export interface TimingsRangeRow {
+  date: Date;
+  dateKey: string;
+  timings: Timings;
+}
+
 function isCoordinateFallback(timings: Timings): boolean {
   const source = timings.source ?? "";
   return source.includes("coordinate-fallback") || timings.citySource === "coordinate-fallback";
@@ -426,6 +432,86 @@ export async function prefetchMonthTimings(params: {
     result[dateKey] = value.timings;
   }
   return result;
+}
+
+export async function getTimingsRange(params: {
+  startDate: Date;
+  days: number;
+  location: LocationInput;
+  locationLabel?: string;
+  settings: Settings;
+}): Promise<TimingsRangeRow[]> {
+  const days = Math.max(0, Math.floor(params.days));
+  if (days === 0) {
+    return [];
+  }
+
+  const dates = rangeDates(params.startDate, days);
+  const cached = new Map<string, Timings>();
+  let missingDates: Date[] = [];
+
+  for (const day of dates) {
+    const dateKey = getDateKey(day);
+    const cacheKey = buildTimingsCacheKey(
+      dateKey,
+      params.location.lat,
+      params.location.lon,
+      params.settings.methodId,
+      params.settings.timingsProvider
+    );
+    const value = await getCachedTimings(cacheKey);
+    if (value?.timings && isValidTimings(value.timings, dateKey)) {
+      cached.set(dateKey, value.timings);
+    } else {
+      missingDates.push(day);
+    }
+  }
+
+  if (missingDates.length > 0 && params.settings.timingsProvider === "diyanet") {
+    const months = new Map<string, Date>();
+    for (const day of missingDates) {
+      const monthStart = startOfMonth(day);
+      months.set(`${monthStart.getFullYear()}-${monthStart.getMonth()}`, monthStart);
+    }
+
+    for (const monthStart of months.values()) {
+      const fetched = await prefetchMonthTimings({
+        year: monthStart.getFullYear(),
+        monthIndex: monthStart.getMonth(),
+        location: params.location,
+        locationLabel: params.locationLabel,
+        settings: params.settings
+      });
+      for (const [dateKey, timings] of Object.entries(fetched)) {
+        cached.set(dateKey, timings);
+      }
+    }
+
+    missingDates = missingDates.filter((day) => !cached.has(getDateKey(day)));
+  }
+
+  if (missingDates.length > 0) {
+    const fetched = await fetchAndCacheDays({
+      dates: missingDates,
+      location: params.location,
+      locationLabel: params.locationLabel,
+      settings: params.settings
+    });
+    for (const [dateKey, value] of fetched.entries()) {
+      cached.set(dateKey, value.timings);
+    }
+  }
+
+  const rows = dates.map((date) => {
+    const dateKey = getDateKey(date);
+    const timings = cached.get(dateKey);
+    if (!timings) {
+      throw new Error(`Missing notification timings for ${dateKey}.`);
+    }
+    return { date, dateKey, timings };
+  });
+
+  return rows;
 }
 
 export async function getMonthlyTimings(params: {

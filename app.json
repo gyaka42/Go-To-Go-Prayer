@@ -16,7 +16,8 @@
         {
           "sounds": ["./assets/sounds/adhan_short.wav"]
         }
-      ]
+      ],
+      "expo-background-task"
     ],
     "ios": {
       "icon": {
