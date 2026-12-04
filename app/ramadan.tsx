@@ -17,6 +17,7 @@ import {
   formatCountdown,
   getRamadanDayNumber,
   getRamadanRange,
+  getThreeMonthsSeasonRange,
   localDateKey,
   RamadanRange,
   timeOnDate
@@ -24,6 +25,11 @@ import {
 import { RamadanCalendarTable } from "@/ramadan/components/RamadanCalendarTable";
 import { RamadanDuaKind, RamadanDuaModal } from "@/ramadan/components/RamadanDuaModal";
 import { RamadanStatusModal } from "@/ramadan/components/RamadanStatusModal";
+import {
+  getRamadanPreviewDate,
+  RamadanPreviewMode,
+  useRamadanPreview
+} from "@/ramadan/RamadanPreviewProvider";
 import {
   getRamadanState,
   getSettings,
@@ -61,6 +67,14 @@ export function RamadanScreen({
   const insets = useSafeAreaInsets();
   const { colors, resolvedTheme } = useAppTheme();
   const { t, localeTag } = useI18n();
+  const {
+    previewMode,
+    setPreviewMode,
+    previewFastEntries,
+    setPreviewFastStatus,
+    previewDailyPlans,
+    togglePreviewDailyPlanItem
+  } = useRamadanPreview();
   const isLight = resolvedTheme === "light";
   const tabBarScrollHandlers = useCollapsibleTabBarScrollHandlers();
 
@@ -72,17 +86,36 @@ export function RamadanScreen({
   const [now, setNow] = useState(() => new Date());
   const [selectedDay, setSelectedDay] = useState<RamadanTimingRow | null>(null);
   const [selectedDua, setSelectedDua] = useState<RamadanDuaKind | null>(null);
+  const [previewUnlocked, setPreviewUnlocked] = useState(false);
 
   const range = useMemo(
     () => (state ? getRamadanRange(now, state.dateCorrection) : null),
     [now, state]
   );
-  const displayNow = now;
+  const threeMonthsRange = useMemo(
+    () => (state ? getThreeMonthsSeasonRange(now, state.dateCorrection) : null),
+    [now, state?.dateCorrection]
+  );
+  const displayNow = useMemo(
+    () => (threeMonthsRange && previewMode ? getRamadanPreviewDate(threeMonthsRange, previewMode) ?? now : now),
+    [now, previewMode, threeMonthsRange]
+  );
+  const threeMonthsActive = Boolean(
+    threeMonthsRange &&
+      dateAtStart(displayNow) >= dateAtStart(threeMonthsRange.start) &&
+      dateAtStart(displayNow) <= dateAtStart(threeMonthsRange.end)
+  );
 
   useEffect(() => {
     const interval = setInterval(() => setNow(new Date()), 30000);
     return () => clearInterval(interval);
   }, []);
+
+  useEffect(() => {
+    if (previewMode !== null) {
+      setPreviewUnlocked(true);
+    }
+  }, [previewMode]);
 
   useFocusEffect(
     useCallback(() => {
@@ -160,8 +193,8 @@ export function RamadanScreen({
       : { label: t("ramadan.completed"), value: t("ramadan.completed_short") };
   }, [displayNow, isFinished, isUpcoming, range, rows, t, todayRow]);
 
-  const effectiveFastEntries = state?.days ?? {};
-  const effectiveDailyPlans = state?.dailyPlans ?? {};
+  const effectiveFastEntries = previewMode ? previewFastEntries : (state?.days ?? {});
+  const effectiveDailyPlans = previewMode ? previewDailyPlans : (state?.dailyPlans ?? {});
 
   const summary = useMemo(() => {
     const validKeys = new Set(range?.days.map(localDateKey) ?? []);
@@ -194,6 +227,11 @@ export function RamadanScreen({
 
   const setDayStatus = useCallback((dateKey: string, status: RamadanFastStatus | null) => {
     if (!state) return;
+    if (previewMode) {
+      setPreviewFastStatus(dateKey, status);
+      setSelectedDay(null);
+      return;
+    }
     const days = { ...state.days };
     if (status) {
       days[dateKey] = { status, updatedAt: Date.now() };
@@ -202,10 +240,14 @@ export function RamadanScreen({
     }
     void updateState({ ...state, days, updatedAt: Date.now() });
     setSelectedDay(null);
-  }, [state, updateState]);
+  }, [previewMode, setPreviewFastStatus, state, updateState]);
 
   const toggleDailyPlanItem = useCallback((key: RamadanDailyPlanKey) => {
     if (!state || !currentDay) return;
+    if (previewMode) {
+      togglePreviewDailyPlanItem(todayKey, key);
+      return;
+    }
     const previous = state.dailyPlans[todayKey] ?? {
       quran: false,
       zikr: false,
@@ -225,7 +267,7 @@ export function RamadanScreen({
       },
       updatedAt: Date.now()
     });
-  }, [currentDay, state, todayKey, updateState]);
+  }, [currentDay, previewMode, state, todayKey, togglePreviewDailyPlanItem, updateState]);
 
   const formatDate = useCallback((date: Date) => {
     try {
@@ -242,6 +284,14 @@ export function RamadanScreen({
 
   const dashboardRows = getRamadanDashboardRows(rows, currentDay, isFinished, 5);
   const activeReminderCount = Number(state?.notifications.imsakEnabled) + Number(state?.notifications.iftarEnabled);
+  const previewOptionLabel = useCallback((mode: RamadanPreviewMode) => {
+    if (mode === "rajab_1") return t("ramadan.preview_rajab_day");
+    if (mode === "shaban_1") return t("ramadan.preview_shaban_day");
+    if (mode === "ramadan_15") return t("ramadan.preview_day", { day: 15 });
+    if (mode === "ramadan_29") return t("ramadan.preview_day", { day: 29 });
+    if (mode === "ramadan_1") return t("ramadan.preview_day", { day: 1 });
+    return t("ramadan.preview_off");
+  }, [t]);
 
   if (!state || !range) {
     return (
@@ -299,10 +349,17 @@ export function RamadanScreen({
                       : t("ramadan.finished", { year: range.hijriYear })}
                 </Text>
                 <Text style={[styles.heroDate, { color: colors.textPrimary }]}>
-                  {formatDate(displayRow?.date ?? range.start)}
+                  {formatDate(previewMode ? displayNow : (displayRow?.date ?? range.start))}
                 </Text>
               </View>
-              <Ionicons name="moon" size={34} color={colors.accent} />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t("ramadan.preview_unlock")}
+                delayLongPress={1200}
+                onLongPress={() => setPreviewUnlocked(true)}
+              >
+                <Ionicons name="moon" size={34} color={colors.accent} />
+              </Pressable>
             </View>
             {nextMoment ? (
               <View style={[styles.countdownWrap, Boolean(currentDay) && styles.countdownWrapDuring]}>
@@ -319,6 +376,61 @@ export function RamadanScreen({
               </View>
             ) : null}
           </View>
+
+          {previewUnlocked ? (
+            <View style={[styles.previewCard, { backgroundColor: colors.card, borderColor: colors.cardBorder }]}>
+              <View style={styles.previewHeader}>
+                <View style={styles.previewTitleWrap}>
+                  <Ionicons name="flask-outline" size={20} color={colors.accent} />
+                  <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>{t("ramadan.preview_title")}</Text>
+                </View>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t("ramadan.preview_close")}
+                  onPress={() => {
+                    setPreviewMode(null);
+                    setPreviewUnlocked(false);
+                    setSelectedDay(null);
+                  }}
+                >
+                  <Ionicons name="close" size={22} color={colors.textSecondary} />
+                </Pressable>
+              </View>
+              <Text style={[styles.previewHelp, { color: colors.textSecondary }]}>{t("ramadan.preview_help")}</Text>
+              <View style={styles.previewOptions}>
+                {([null, "rajab_1", "shaban_1", "ramadan_1", "ramadan_15", "ramadan_29"] as RamadanPreviewMode[]).map((value) => {
+                  const active = previewMode === value;
+                  return (
+                    <Pressable
+                      key={value ?? "off"}
+                      style={[
+                        styles.previewButton,
+                        { borderColor: colors.cardBorder },
+                        active && { backgroundColor: colors.accent, borderColor: colors.accent }
+                      ]}
+                      onPress={() => {
+                        setPreviewMode(value);
+                        setSelectedDay(null);
+                      }}
+                    >
+                      <Text style={[styles.previewButtonText, { color: active ? "#FFFFFF" : colors.textPrimary }]}>
+                        {previewOptionLabel(value)}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              {previewMode ? (
+                <View style={styles.previewStatus}>
+                  <StatusChip
+                    visible
+                    tone="warning"
+                    label={t("ramadan.preview_active", { label: previewOptionLabel(previewMode) })}
+                  />
+                </View>
+              ) : null}
+            </View>
+          ) : null}
 
           <View style={styles.timeRow}>
             <View style={[styles.timeCard, { backgroundColor: colors.card, borderColor: colors.cardBorder }]}>
@@ -355,6 +467,23 @@ export function RamadanScreen({
                 <Text style={styles.retryText}>{t("common.retry")}</Text>
               </Pressable>
             </View>
+          ) : null}
+
+          {threeMonthsActive ? (
+            <Pressable
+              accessibilityRole="button"
+              style={[styles.threeMonthsCard, { backgroundColor: colors.card, borderColor: colors.cardBorder }]}
+              onPress={() => router.push("/ramadan-three-months" as never)}
+            >
+              <View style={[styles.threeMonthsIcon, { backgroundColor: colors.accentSoft }]}>
+                <Ionicons name="calendar-outline" size={22} color={colors.accent} />
+              </View>
+              <View style={styles.threeMonthsText}>
+                <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>{t("three_months.card_title")}</Text>
+                <Text style={[styles.cardSubtitle, { color: colors.textSecondary }]}>{t("three_months.card_subtitle")}</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={20} color={colors.textSecondary} />
+            </Pressable>
           ) : null}
 
           <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>{t("ramadan.progress")}</Text>
@@ -584,6 +713,17 @@ const styles = StyleSheet.create({
   statusBlock: { marginTop: 10 },
   retryButton: { alignSelf: "flex-start", marginTop: 8, borderRadius: 999, backgroundColor: "#2B8CEE", paddingHorizontal: 14, paddingVertical: 8 },
   retryText: { color: "#FFFFFF", fontWeight: "800", fontSize: 13 },
+  previewCard: { marginTop: 12, borderRadius: 17, borderWidth: 1, padding: 14 },
+  previewHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  previewTitleWrap: { flexDirection: "row", alignItems: "center", gap: 8 },
+  previewHelp: { marginTop: 7, fontSize: 11, lineHeight: 16 },
+  previewOptions: { marginTop: 12, flexDirection: "row", flexWrap: "wrap", gap: 7 },
+  previewButton: { minHeight: 36, borderRadius: 11, borderWidth: 1, paddingHorizontal: 11, alignItems: "center", justifyContent: "center" },
+  previewButtonText: { fontSize: 12, fontWeight: "800" },
+  previewStatus: { marginTop: 10 },
+  threeMonthsCard: { minHeight: 76, marginTop: 13, borderRadius: 17, borderWidth: 1, paddingHorizontal: 14, flexDirection: "row", alignItems: "center", gap: 11 },
+  threeMonthsIcon: { width: 42, height: 42, borderRadius: 14, alignItems: "center", justifyContent: "center" },
+  threeMonthsText: { flex: 1 },
   sectionTitle: { marginTop: 22, marginBottom: 10, fontSize: 19, fontWeight: "900" },
   summaryRow: { flexDirection: "row", gap: 7 },
   summaryCard: { flex: 1, minHeight: 94, borderRadius: 15, borderWidth: 1, padding: 10, alignItems: "center" },

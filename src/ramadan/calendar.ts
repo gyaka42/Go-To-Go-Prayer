@@ -11,6 +11,24 @@ export type RamadanRange = {
   hijriYear: number;
 };
 
+export type ThreeMonthsSeasonMonthId = "rajab" | "shaban" | "ramadan";
+
+export type ThreeMonthsSeasonMonth = {
+  id: ThreeMonthsSeasonMonthId;
+  hijriMonth: 7 | 8 | 9;
+  start: Date;
+  end: Date;
+  days: Date[];
+};
+
+export type ThreeMonthsSeasonRange = {
+  start: Date;
+  end: Date;
+  ramadan: RamadanRange;
+  hijriYear: number;
+  months: ThreeMonthsSeasonMonth[];
+};
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 function atLocalNoon(date: Date): Date {
@@ -168,6 +186,93 @@ export function getRamadanDayNumber(date: Date, range: RamadanRange): number | n
 export function isRamadanDate(date: Date, correctionDays: -1 | 0 | 1): boolean {
   const range = getRamadanRange(date, correctionDays);
   return Boolean(range && getRamadanDayNumber(date, range));
+}
+
+export function getThreeMonthsSeasonRange(
+  referenceDate: Date,
+  correctionDays: -1 | 0 | 1
+): ThreeMonthsSeasonRange | null {
+  const ramadan = getRamadanRange(referenceDate, correctionDays);
+  if (!ramadan) {
+    return null;
+  }
+
+  // Find 1 Rajab from the uncorrected Hijri calendar, then apply the same
+  // local correction used for the Ramadan range so the whole season stays aligned.
+  const uncorrectedRamadanStart = addCalendarDays(ramadan.start, -correctionDays);
+  let rajabStart: Date | null = null;
+  for (let offset = 1; offset <= 75; offset += 1) {
+    const candidate = addCalendarDays(uncorrectedRamadanStart, -offset);
+    const hijri = getHijriDateParts(candidate);
+    const previous = getHijriDateParts(addCalendarDays(candidate, -1));
+    if (hijri?.month === 7 && previous?.month !== 7) {
+      rajabStart = candidate;
+      break;
+    }
+  }
+
+  if (!rajabStart) {
+    return null;
+  }
+
+  const rajabDays: Date[] = [];
+  const shabanDays: Date[] = [];
+  for (
+    let cursor = rajabStart;
+    cursor < uncorrectedRamadanStart;
+    cursor = addCalendarDays(cursor, 1)
+  ) {
+    const hijriMonth = getHijriDateParts(cursor)?.month;
+    if (hijriMonth === 7) {
+      rajabDays.push(addCalendarDays(cursor, correctionDays));
+    } else if (hijriMonth === 8) {
+      shabanDays.push(addCalendarDays(cursor, correctionDays));
+    }
+  }
+
+  if (rajabDays.length === 0 || shabanDays.length === 0) {
+    return null;
+  }
+
+  const months: ThreeMonthsSeasonMonth[] = [
+    {
+      id: "rajab",
+      hijriMonth: 7,
+      start: rajabDays[0],
+      end: rajabDays[rajabDays.length - 1],
+      days: rajabDays
+    },
+    {
+      id: "shaban",
+      hijriMonth: 8,
+      start: shabanDays[0],
+      end: shabanDays[shabanDays.length - 1],
+      days: shabanDays
+    },
+    {
+      id: "ramadan",
+      hijriMonth: 9,
+      start: ramadan.start,
+      end: ramadan.end,
+      days: ramadan.days
+    }
+  ];
+
+  return {
+    start: rajabDays[0],
+    end: ramadan.end,
+    ramadan,
+    hijriYear: ramadan.hijriYear,
+    months
+  };
+}
+
+export function isThreeMonthsSeasonDate(date: Date, correctionDays: -1 | 0 | 1): boolean {
+  const range = getThreeMonthsSeasonRange(date, correctionDays);
+  if (!range) {
+    return false;
+  }
+  return dateDiffDays(range.start, date) >= 0 && dateDiffDays(date, range.end) >= 0;
 }
 
 export function timeOnDate(date: Date, hhmm: string | undefined): Date | null {

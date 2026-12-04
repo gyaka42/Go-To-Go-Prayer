@@ -10,6 +10,7 @@ import { ThemeProvider } from "@/theme/ThemeProvider";
 import { useAppTheme } from "@/theme/ThemeProvider";
 import { I18nProvider } from "@/i18n/I18nProvider";
 import { OnboardingProvider, useOnboarding } from "@/onboarding/OnboardingProvider";
+import { RamadanPreviewProvider } from "@/ramadan/RamadanPreviewProvider";
 
 function RootNavigation() {
   const { resolvedTheme } = useAppTheme();
@@ -99,6 +100,7 @@ function RootNavigation() {
         <Stack.Screen name="monthly" options={{ headerShown: false }} />
         <Stack.Screen name="ramadan" options={{ headerShown: false }} />
         <Stack.Screen name="ramadan-calendar" options={{ headerShown: false }} />
+        <Stack.Screen name="ramadan-three-months" options={{ headerShown: false }} />
         <Stack.Screen name="ramadan-reminders" options={{ headerShown: false }} />
         <Stack.Screen name="ramadan-settings" options={{ headerShown: false }} />
         <Stack.Screen name="source-check" options={{ headerShown: false }} />
@@ -115,9 +117,11 @@ export default function RootLayout() {
   return (
     <ThemeProvider>
       <I18nProvider>
-        <OnboardingProvider>
-          <RootNavigation />
-        </OnboardingProvider>
+        <RamadanPreviewProvider>
+          <OnboardingProvider>
+            <RootNavigation />
+          </OnboardingProvider>
+        </RamadanPreviewProvider>
       </I18nProvider>
     </ThemeProvider>
   );

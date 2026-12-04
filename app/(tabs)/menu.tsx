@@ -7,7 +7,8 @@ import { easeEnterTransition, easeInitialLift, easePressTransition, easeVisibleL
 import { useMotionTransition } from "@/animation/useReducedMotion";
 import { AppBackground } from "@/components/AppBackground";
 import { useI18n } from "@/i18n/I18nProvider";
-import { isRamadanDate } from "@/ramadan/calendar";
+import { isThreeMonthsSeasonDate } from "@/ramadan/calendar";
+import { useRamadanPreview } from "@/ramadan/RamadanPreviewProvider";
 import { ContentFavorite, getContentFavorites, getQazaState, getRamadanState, getRecentContent, getRecentContents, getZikrState } from "@/services/storage";
 import { useAppTheme } from "@/theme/ThemeProvider";
 import { useCollapsibleTabBarScrollHandlers } from "@/navigation/CollapsibleTabBar";
@@ -46,6 +47,7 @@ export default function MenuScreen() {
   const insets = useSafeAreaInsets();
   const { colors, resolvedTheme } = useAppTheme();
   const { t } = useI18n();
+  const { previewMode } = useRamadanPreview();
   const isLight = resolvedTheme === "light";
   const tabBarScrollHandlers = useCollapsibleTabBarScrollHandlers();
   const enterTransition = useMotionTransition(easeEnterTransition);
@@ -56,7 +58,7 @@ export default function MenuScreen() {
   const [recentReadingCount, setRecentReadingCount] = useState(0);
   const [zikrSummary, setZikrSummary] = useState<string | null>(null);
   const [qazaSummary, setQazaSummary] = useState<string | null>(null);
-  const [ramadanActive, setRamadanActive] = useState(false);
+  const [ramadanSeasonActive, setRamadanSeasonActive] = useState(false);
 
   const recentSubtitle =
     recentContent?.ayahNumber && recentContent.ayahNumber > 0
@@ -88,7 +90,7 @@ export default function MenuScreen() {
             setRecentReadingCount(recent.length);
             setZikrSummary(buildZikrSummary(zikr));
             setQazaSummary(buildQazaSummary(qaza));
-            setRamadanActive(isRamadanDate(new Date(), ramadan.dateCorrection));
+            setRamadanSeasonActive(isThreeMonthsSeasonDate(new Date(), ramadan.dateCorrection));
           }
         }
       );
@@ -217,7 +219,7 @@ export default function MenuScreen() {
     }
   ], [qazaSummary, recentReadingCount, savedReadingCount, t, zikrSummary]);
 
-  const showRamadanSeasonalPlacement = ramadanActive;
+  const showRamadanSeasonalPlacement = ramadanSeasonActive || previewMode !== null;
   const featuredRamadanItem = showRamadanSeasonalPlacement
     ? menuItems.find((item) => item.id === "ramadan") ?? null
     : null;

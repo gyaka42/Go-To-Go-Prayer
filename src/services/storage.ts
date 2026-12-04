@@ -29,6 +29,7 @@ const FAITH_INSTALLATION_ID_KEY = "faith:installation_id:v1";
 const FAITH_HISTORY_KEY = "faith:history:v1";
 const FAITH_DAILY_USAGE_KEY = "faith:daily_usage:v1";
 const RAMADAN_STATE_KEY = "ramadan:state:v1";
+const THREE_MONTHS_TRACKER_KEY = "three_months:tracker:v1";
 const MAX_FAITH_HISTORY_ITEMS = 20;
 
 export type FaithDailyUsage = {
@@ -59,6 +60,31 @@ export type RamadanState = {
   notifications: RamadanNotificationSettings;
   days: Record<string, RamadanDayEntry>;
   dailyPlans: Record<string, RamadanDailyPlanEntry>;
+  updatedAt: number;
+};
+
+export type ThreeMonthsGoalKey =
+  | "fasting"
+  | "tahajjud"
+  | "ishraq"
+  | "duha"
+  | "awwabin"
+  | "quran"
+  | "salawat"
+  | "istighfar"
+  | "book";
+export type ThreeMonthsMetricKey =
+  | "quranPages"
+  | "salawatCount"
+  | "istighfarCount"
+  | "bookPages";
+export type ThreeMonthsTrackerEntry = Record<ThreeMonthsGoalKey, boolean> &
+  Record<ThreeMonthsMetricKey, number> & {
+    updatedAt: number;
+  };
+export type ThreeMonthsTrackerState = {
+  enabledGoals: Record<ThreeMonthsGoalKey, boolean>;
+  entries: Record<string, ThreeMonthsTrackerEntry>;
   updatedAt: number;
 };
 
@@ -251,6 +277,132 @@ export async function getRamadanState(): Promise<RamadanState> {
 export async function saveRamadanState(state: RamadanState): Promise<void> {
   const sanitized = sanitizeRamadanState({ ...state, updatedAt: Date.now() });
   await AsyncStorage.setItem(RAMADAN_STATE_KEY, JSON.stringify(sanitized));
+}
+
+const THREE_MONTHS_GOAL_KEYS: ThreeMonthsGoalKey[] = [
+  "fasting",
+  "tahajjud",
+  "ishraq",
+  "duha",
+  "awwabin",
+  "quran",
+  "salawat",
+  "istighfar",
+  "book"
+];
+
+function createDefaultThreeMonthsEntry(): ThreeMonthsTrackerEntry {
+  return {
+    fasting: false,
+    tahajjud: false,
+    ishraq: false,
+    duha: false,
+    awwabin: false,
+    quran: false,
+    salawat: false,
+    istighfar: false,
+    book: false,
+    quranPages: 0,
+    salawatCount: 0,
+    istighfarCount: 0,
+    bookPages: 0,
+    updatedAt: Date.now()
+  };
+}
+
+function createDefaultThreeMonthsTrackerState(): ThreeMonthsTrackerState {
+  return {
+    enabledGoals: THREE_MONTHS_GOAL_KEYS.reduce((result, key) => {
+      result[key] = true;
+      return result;
+    }, {} as Record<ThreeMonthsGoalKey, boolean>),
+    entries: {},
+    updatedAt: Date.now()
+  };
+}
+
+function sanitizeTrackerMetric(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return 0;
+  }
+  return Math.min(99999, Math.max(0, Math.round(value)));
+}
+
+function sanitizeThreeMonthsTrackerState(
+  value: Partial<ThreeMonthsTrackerState> | null | undefined
+): ThreeMonthsTrackerState {
+  const defaults = createDefaultThreeMonthsTrackerState();
+  const enabledGoals = { ...defaults.enabledGoals };
+  const entries: Record<string, ThreeMonthsTrackerEntry> = {};
+
+  for (const key of THREE_MONTHS_GOAL_KEYS) {
+    if (typeof value?.enabledGoals?.[key] === "boolean") {
+      enabledGoals[key] = value.enabledGoals[key];
+    }
+  }
+  if (!THREE_MONTHS_GOAL_KEYS.some((key) => enabledGoals[key])) {
+    enabledGoals.fasting = true;
+  }
+
+  if (value?.entries && typeof value.entries === "object") {
+    for (const [dateKey, rawEntry] of Object.entries(value.entries)) {
+      if (!/^\d{2}-\d{2}-\d{4}$/.test(dateKey) || !rawEntry || typeof rawEntry !== "object") {
+        continue;
+      }
+      const quranPages = sanitizeTrackerMetric(rawEntry.quranPages);
+      const salawatCount = sanitizeTrackerMetric(rawEntry.salawatCount);
+      const istighfarCount = sanitizeTrackerMetric(rawEntry.istighfarCount);
+      const bookPages = sanitizeTrackerMetric(rawEntry.bookPages);
+      entries[dateKey] = {
+        ...createDefaultThreeMonthsEntry(),
+        fasting: rawEntry.fasting === true,
+        tahajjud: rawEntry.tahajjud === true,
+        ishraq: rawEntry.ishraq === true,
+        duha: rawEntry.duha === true,
+        awwabin: rawEntry.awwabin === true,
+        quran: rawEntry.quran === true || quranPages > 0,
+        salawat: rawEntry.salawat === true || salawatCount > 0,
+        istighfar: rawEntry.istighfar === true || istighfarCount > 0,
+        book: rawEntry.book === true || bookPages > 0,
+        quranPages,
+        salawatCount,
+        istighfarCount,
+        bookPages,
+        updatedAt:
+          typeof rawEntry.updatedAt === "number" && Number.isFinite(rawEntry.updatedAt)
+            ? rawEntry.updatedAt
+            : Date.now()
+      };
+    }
+  }
+
+  return {
+    enabledGoals,
+    entries,
+    updatedAt:
+      typeof value?.updatedAt === "number" && Number.isFinite(value.updatedAt)
+        ? value.updatedAt
+        : Date.now()
+  };
+}
+
+export async function getThreeMonthsTrackerState(): Promise<ThreeMonthsTrackerState> {
+  const raw = await AsyncStorage.getItem(THREE_MONTHS_TRACKER_KEY);
+  if (!raw) {
+    return createDefaultThreeMonthsTrackerState();
+  }
+  try {
+    return sanitizeThreeMonthsTrackerState(JSON.parse(raw) as Partial<ThreeMonthsTrackerState>);
+  } catch {
+    return createDefaultThreeMonthsTrackerState();
+  }
+}
+
+export async function saveThreeMonthsTrackerState(
+  state: ThreeMonthsTrackerState
+): Promise<void> {
+  const sanitized = sanitizeThreeMonthsTrackerState({ ...state, updatedAt: Date.now() });
+  await AsyncStorage.setItem(THREE_MONTHS_TRACKER_KEY, JSON.stringify(sanitized));
 }
 
 function createDefaultSettings(): Settings {

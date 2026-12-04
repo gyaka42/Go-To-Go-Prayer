@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { AppState, Image, StyleSheet } from "react-native";
 import { useAppTheme } from "@/theme/ThemeProvider";
 import { useI18n } from "@/i18n/I18nProvider";
-import { isRamadanDate } from "@/ramadan/calendar";
+import { isThreeMonthsSeasonDate } from "@/ramadan/calendar";
+import { useRamadanPreview } from "@/ramadan/RamadanPreviewProvider";
 import { getRamadanState } from "@/services/storage";
 import {
   CollapsibleTabBar,
@@ -22,16 +23,17 @@ export default function TabsLayout() {
 function TabsNavigator() {
   const { colors } = useAppTheme();
   const { t } = useI18n();
+  const { previewMode } = useRamadanPreview();
   const pathname = usePathname();
-  const [ramadanActive, setRamadanActive] = useState(false);
-  const showRamadanTab = ramadanActive;
+  const [ramadanSeasonActive, setRamadanSeasonActive] = useState(false);
+  const showRamadanTab = ramadanSeasonActive || previewMode !== null;
 
   useEffect(() => {
     let active = true;
     const refreshRamadanVisibility = async () => {
       const state = await getRamadanState();
       if (active) {
-        setRamadanActive(isRamadanDate(new Date(), state.dateCorrection));
+        setRamadanSeasonActive(isThreeMonthsSeasonDate(new Date(), state.dateCorrection));
       }
     };
 
